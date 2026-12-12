@@ -13,6 +13,7 @@ Give it a website URL or upload a PDF, then ask questions like *"What are your o
 - **File upload**: PDF, TXT and Markdown, with clear errors for scanned or password-protected PDFs
 - **Answers with sources**: each answer lists the pages it used, with links
 - **No guessing**: questions with no relevant content get an honest "I couldn't find that", without calling the AI model (which also saves cost)
+- **Free-tier friendly**: paces embedding requests to stay under Gemini's per-minute quota, waits and retries when Google asks, and shows clear messages for quota, key or model problems
 - **Answers in the question's language**: ask in Georgian, English or Russian
 - **REST API** with interactive docs at `/docs`, plus a simple chat page at `/`
 
@@ -35,7 +36,7 @@ flowchart LR
     J --> K[Answer + sources]
 ```
 
-1. **Ingest**: text is split into ~800-character chunks with overlap, on paragraph and sentence boundaries. Each chunk becomes a vector (a list of numbers that captures its meaning).
+1. **Ingest**: text is split into ~1,200-character chunks with overlap, on paragraph and sentence boundaries. Each chunk becomes a vector (a list of numbers that captures its meaning).
 2. **Retrieve**: the question becomes a vector too, and pgvector finds the closest chunks by cosine similarity, using an HNSW index.
 3. **Generate**: the best chunks go into a prompt that tells the model to answer **only** from them and cite them.
 
@@ -48,6 +49,8 @@ flowchart LR
 | `Embedder`, `ChatModel` and `Store` are small interfaces | Tests use fake versions, so they run offline, free and in under a second |
 | Source and chunks saved in one transaction | A failed upload never leaves half a document behind |
 | Deleting a source cascades to its chunks | Removing content really removes it from answers |
+| A sliding-window rate limiter in front of the embedding API | The free tier counts every chunk as a request; pacing beats failing halfway through a website |
+| AI errors mapped to clear HTTP 503 messages | The user learns "limit reached, wait a minute" instead of a bare 500 |
 
 ## Tech stack
 
@@ -90,7 +93,7 @@ uvicorn app.main:app --reload
 ## Tests
 
 ```bash
-pytest                                   # 30 tests, no network or API key needed
+pytest                                   # 42 tests, no network or API key needed
 TEST_DATABASE_URL=postgresql://docsbot:docsbot@localhost:5432/docsbot pytest   # + real database tests
 ```
 

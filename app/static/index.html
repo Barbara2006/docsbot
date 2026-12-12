@@ -88,7 +88,7 @@ async function loadSources() {
 
 $("siteForm").onsubmit = async (e) => {
   e.preventDefault(); busy(e.target, true);
-  $("addStatus").textContent = "Reading the website… this can take a minute.";
+  $("addStatus").textContent = "Reading the website… large sites can take a few minutes on the free AI tier.";
   try {
     const s = await api("/sources/website", {
       method: "POST", headers: { "Content-Type": "application/json" },

@@ -1,13 +1,15 @@
 """HTTP API (FastAPI) and the chat page."""
 
+import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+from .ai import AIServiceError
 from .config import settings
 from .crawler import crawl, normalize_url
 from .extract import ExtractionError, text_from_file
@@ -20,6 +22,23 @@ app = FastAPI(
 )
 
 STATIC_DIR = Path(__file__).parent / "static"
+log = logging.getLogger("docsbot")
+
+
+@app.exception_handler(AIServiceError)
+async def ai_service_error(request: Request, exc: AIServiceError):
+    """Quota, key or outage problems: tell the user what happened instead of a bare 500."""
+    log.warning("AI service error on %s: %s", request.url.path, exc.__cause__ or exc)
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, exc: Exception):
+    log.exception("Unexpected error on %s", request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Something went wrong on the server. The details are in the logs."},
+    )
 
 
 @lru_cache
@@ -33,7 +52,10 @@ def get_bot() -> DocsBot:
     return DocsBot(
         store=PgVectorStore(settings.database_url, settings.embedding_dim),
         embedder=GeminiEmbedder(
-            settings.gemini_api_key, settings.embedding_model, settings.embedding_dim
+            settings.gemini_api_key,
+            settings.embedding_model,
+            settings.embedding_dim,
+            per_minute=settings.embed_per_minute,
         ),
         chat=GeminiChat(settings.gemini_api_key, settings.chat_model),
         chunk_size=settings.chunk_size,

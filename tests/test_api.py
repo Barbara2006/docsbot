@@ -66,3 +66,35 @@ def test_list_and_delete_sources(client):
 
 def test_empty_question_rejected(client):
     assert client.post("/ask", json={"question": ""}).status_code == 422
+
+
+def test_ai_failure_returns_clear_503():
+    from app.ai import AIServiceError
+
+    class BrokenEmbedder:
+        def embed(self, texts, is_query=False):
+            raise AIServiceError("The AI service's free-tier limit was reached.")
+
+    bot = DocsBot(MemoryStore(), BrokenEmbedder(), FakeChat())
+    app.dependency_overrides[get_bot] = lambda: bot
+    try:
+        response = TestClient(app).post("/ask", json={"question": "Hello?"})
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 503
+    assert "free-tier limit" in response.json()["detail"]
+
+
+def test_unexpected_error_returns_json_message():
+    class CrashingStore(MemoryStore):
+        def list_sources(self):
+            raise RuntimeError("boom")
+
+    bot = DocsBot(CrashingStore(), FakeEmbedder(), FakeChat())
+    app.dependency_overrides[get_bot] = lambda: bot
+    try:
+        response = TestClient(app, raise_server_exceptions=False).get("/sources")
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 500
+    assert "logs" in response.json()["detail"]
