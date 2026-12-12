@@ -1,0 +1,32 @@
+"""Settings, read from environment variables (or a .env file)."""
+
+import os
+from dataclasses import dataclass
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str = os.getenv(
+        "DATABASE_URL", "postgresql://docsbot:docsbot@localhost:5432/docsbot"
+    )
+    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
+    chat_model: str = os.getenv("CHAT_MODEL", "gemini-3.5-flash")
+    embedding_model: str = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
+    embedding_dim: int = int(os.getenv("EMBEDDING_DIM", "768"))
+
+    # Crawling and retrieval limits
+    max_pages: int = int(os.getenv("MAX_PAGES", "20"))
+    chunk_size: int = int(os.getenv("CHUNK_SIZE", "800"))
+    chunk_overlap: int = int(os.getenv("CHUNK_OVERLAP", "120"))
+    top_k: int = int(os.getenv("TOP_K", "5"))
+    # Chunks less similar than this are ignored, so the bot says "I don't know"
+    # instead of answering from unrelated text.
+    min_similarity: float = float(os.getenv("MIN_SIMILARITY", "0.55"))
+    max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "10"))
+
+
+settings = Settings()
