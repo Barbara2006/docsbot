@@ -1,0 +1,27 @@
+name: tests
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: docsbot
+          POSTGRES_PASSWORD: docsbot
+          POSTGRES_DB: docsbot
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U docsbot" --health-interval 3s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://docsbot:docsbot@localhost:5432/docsbot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -v
