@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DocsBot</title>
+  <style>
+    :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#667085; --accent:#2f6fed; --line:#e4e7ec; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+    main { max-width: 860px; margin: 0 auto; padding: 32px 20px; display:grid; gap:20px; }
+    h1 { margin:0; font-size:28px; } .sub { color:var(--muted); margin:4px 0 0; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; }
+    h2 { font-size:16px; margin:0 0 12px; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; }
+    input[type=text], input[type=url], input[type=file] { flex:1; min-width:200px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:15px; }
+    button { padding:10px 16px; border:0; border-radius:8px; background:var(--accent); color:#fff; font-size:15px; cursor:pointer; }
+    button:disabled { opacity:.5; cursor:wait; }
+    .status { color:var(--muted); font-size:14px; margin-top:8px; min-height:18px; }
+    ul.sources { list-style:none; padding:0; margin:12px 0 0; display:grid; gap:6px; }
+    ul.sources li { display:flex; justify-content:space-between; gap:8px; font-size:14px; padding:8px 10px; background:var(--bg); border-radius:8px; }
+    .link { background:none; color:#b42318; padding:0; font-size:13px; }
+    #log { display:grid; gap:12px; margin-bottom:12px; max-height:420px; overflow:auto; }
+    .msg { padding:12px 14px; border-radius:10px; line-height:1.5; white-space:pre-wrap; }
+    .q { background:#e8efff; justify-self:end; max-width:85%; }
+    .a { background:var(--bg); max-width:95%; }
+    .refs { font-size:13px; color:var(--muted); margin-top:6px; }
+    .refs a { color:var(--accent); }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>DocsBot</h1>
+    <p class="sub">Add a website or a document, then ask questions about it.</p>
+  </header>
+
+  <section class="card">
+    <h2>1. Add knowledge</h2>
+    <form id="siteForm" class="row">
+      <input type="url" id="siteUrl" placeholder="https://example.com" required>
+      <button>Read website</button>
+    </form>
+    <form id="fileForm" class="row" style="margin-top:10px">
+      <input type="file" id="file" accept=".pdf,.txt,.md" required>
+      <button>Upload file</button>
+    </form>
+    <div class="status" id="addStatus"></div>
+    <ul class="sources" id="sources"></ul>
+  </section>
+
+  <section class="card">
+    <h2>2. Ask</h2>
+    <div id="log"></div>
+    <form id="askForm" class="row">
+      <input type="text" id="question" placeholder="e.g. What are your opening hours?" required>
+      <button>Ask</button>
+    </form>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+async function api(path, options = {}) {
+  const res = await fetch(path, options);
+  if (res.status === 204) return null;
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || `Request failed (${res.status})`);
+  return body;
+}
+
+function busy(form, on) { form.querySelector("button").disabled = on; }
+
+async function loadSources() {
+  const list = $("sources");
+  list.replaceChildren();
+  for (const s of await api("/sources")) {
+    const li = document.createElement("li");
+    li.textContent = `${s.kind === "website" ? "🌐" : "📄"} ${s.name} · ${s.chunks} chunk${s.chunks === 1 ? "" : "s"} `;
+    const del = document.createElement("button");
+    del.className = "link"; del.textContent = "Remove";
+    del.onclick = async () => { await api(`/sources/${s.id}`, { method: "DELETE" }); loadSources(); };
+    li.append(del);
+    list.append(li);
+  }
+}
+
+$("siteForm").onsubmit = async (e) => {
+  e.preventDefault(); busy(e.target, true);
+  $("addStatus").textContent = "Reading the website… this can take a minute.";
+  try {
+    const s = await api("/sources/website", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: $("siteUrl").value }),
+    });
+    $("addStatus").textContent = `Added ${s.name}.`;
+    loadSources();
+  } catch (err) { $("addStatus").textContent = err.message; }
+  busy(e.target, false);
+};
+
+$("fileForm").onsubmit = async (e) => {
+  e.preventDefault(); busy(e.target, true);
+  $("addStatus").textContent = "Reading the file…";
+  const data = new FormData(); data.append("file", $("file").files[0]);
+  try {
+    const s = await api("/sources/file", { method: "POST", body: data });
+    $("addStatus").textContent = `Added ${s.name}.`;
+    loadSources();
+  } catch (err) { $("addStatus").textContent = err.message; }
+  busy(e.target, false);
+};
+
+function addMessage(cls, text) {
+  const div = document.createElement("div");
+  div.className = `msg ${cls}`; div.textContent = text;
+  $("log").append(div); $("log").scrollTop = $("log").scrollHeight;
+  return div;
+}
+
+$("askForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $("question").value.trim(); if (!q) return;
+  addMessage("q", q); $("question").value = ""; busy(e.target, true);
+  const box = addMessage("a", "Thinking…");
+  try {
+    const r = await api("/ask", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: q }),
+    });
+    box.textContent = r.answer;
+    if (r.sources.length) {
+      const refs = document.createElement("div"); refs.className = "refs";
+      refs.append("Sources: ");
+      r.sources.forEach((s, i) => {
+        const item = s.url ? Object.assign(document.createElement("a"), { href: s.url, target: "_blank", rel: "noopener" })
+                           : document.createElement("span");
+        item.textContent = `[${i + 1}] ${s.title}`;
+        refs.append(item, i < r.sources.length - 1 ? " · " : "");
+      });
+      box.append(refs);
+    }
+  } catch (err) { box.textContent = err.message; }
+  busy(e.target, false);
+};
+
+loadSources().catch((err) => { $("addStatus").textContent = err.message; });
+</script>
+</body>
+</html>
