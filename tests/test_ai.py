@@ -136,3 +136,11 @@ def test_network_failure_becomes_clear_error():
 def test_chat_strips_answer():
     chat = GeminiChat("key", "model", client=SimpleNamespace(models=FakeModels()))
     assert chat.answer("prompt") == "An answer."
+
+
+def test_chat_retries_when_google_is_overloaded():
+    overloaded = errors.ServerError(
+        503, {"error": {"code": 503, "message": "overloaded", "status": "UNAVAILABLE"}}, None
+    )
+    chat = GeminiChat("key", "model", client=SimpleNamespace(models=FakeModels([overloaded])))
+    assert chat.answer("prompt") == "An answer."

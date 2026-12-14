@@ -14,7 +14,7 @@ class Settings:
         "DATABASE_URL", "postgresql://docsbot:docsbot@localhost:5432/docsbot"
     )
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
-    chat_model: str = os.getenv("CHAT_MODEL", "gemini-flash-latest")
+    chat_model: str = os.getenv("CHAT_MODEL", "gemini-3.5-flash")
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
     embedding_dim: int = int(os.getenv("EMBEDDING_DIM", "768"))
 

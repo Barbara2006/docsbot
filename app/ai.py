@@ -91,8 +91,10 @@ def _call_gemini(
         try:
             return call()
         except errors.APIError as exc:
-            if exc.code == 429 and attempt < retries:
-                sleep(retry_delay(exc))
+            if exc.code in (429, 500, 503) and attempt < retries:
+                # 429 = too many requests: wait as long as Google asks.
+                # 500/503 = Google overloaded: wait 1, 2, 4... seconds.
+                sleep(retry_delay(exc) if exc.code == 429 else 2**attempt)
                 continue
             if exc.code == 429:
                 raise AIServiceError(
@@ -168,7 +170,7 @@ class GeminiChat:
     def answer(self, prompt: str) -> str:
         response = _call_gemini(
             lambda: self._client.models.generate_content(model=self._model, contents=prompt),
-            retries=1,
+            retries=2,
         )
         return (response.text or "").strip()
 

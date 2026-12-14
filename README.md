@@ -4,8 +4,7 @@ An AI assistant that answers questions about a business from its **own website a
 
 Give it a website URL or upload a PDF, then ask questions like *"What are your opening hours?"* or *"How much does delivery cost?"*. If the answer isn't in the content, it says so instead of making something up.
 
-<!-- After you run it: take a screenshot of a real conversation, save it as docs/screenshot.png, then replace this line with:
-![DocsBot chat page](docs/screenshot.png) -->
+![DocsBot chat page](docs/screenshot.png)
 
 ## Features
 

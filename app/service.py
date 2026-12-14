@@ -21,7 +21,7 @@ Answer questions using ONLY the context below.
 Rules:
 - If the answer is not in the context, reply exactly: "{no_answer}"
 - Do not use outside knowledge and do not guess.
-- Answer in the same language as the question.
+- Always answer in the same language as the question, even if the context is in another language.
 - Be concise. Mention which source [n] you used.
 
 Context:
